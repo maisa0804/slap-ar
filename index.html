@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Slap AR — 逆イノキ・ビンタAR</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    /* ===== ローディング画面 ===== */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: #06040c;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      transition: opacity 0.6s ease;
+    }
+    #loading-screen.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #loading-screen.hidden {
+      display: none;
+    }
+    #loading-spinner {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 68, 0, 0.18);
+      border-top-color: #ff4400;
+      animation: spinnerRotate 0.9s linear infinite;
+      box-shadow: 0 0 20px rgba(255, 68, 0, 0.35);
+    }
+    @keyframes spinnerRotate {
+      to { transform: rotate(360deg); }
+    }
+    #loading-text {
+      font-family: sans-serif;
+      font-size: 0.9rem;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      color: #ff6622;
+      text-transform: uppercase;
+      text-shadow: 0 0 16px rgba(255, 68, 0, 0.5);
+      animation: loadingPulse 1.6s ease-in-out infinite;
+    }
+    @keyframes loadingPulse {
+      0%, 100% { opacity: 0.6; }
+      50% { opacity: 1; }
+    }
+
+    /* ===== Phase 1: チャット ===== */
+    #chat-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 16px;
+      padding-bottom: 24px;
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        transparent 52%,
+        rgba(0, 0, 0, 0.15) 72%,
+        rgba(0, 0, 0, 0.82) 100%
+      );
+      gap: 10px;
+      transition: opacity 0.6s ease;
+      pointer-events: none;
+    }
+    #chat-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #chat-overlay.hidden-init {
+      display: none;
+    }
+    #chat-overlay > * {
+      pointer-events: auto;
+    }
+
+    /* アニキ吹き出し（ゲーム風コマンドウィンドウ） */
+    #aniki-speech-wrap {
+      width: min(96vw, 680px);
+      align-self: center;
+      z-index: 11;
+      margin-bottom: 8px;
+      animation: commandSlideIn 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes commandSlideIn {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    #aniki-speech {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(
+        180deg,
+        rgba(12, 12, 18, 0.78) 0%,
+        rgba(0, 0, 0, 0.88) 42%,
+        rgba(0, 0, 0, 0.94) 100%
+      );
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: #ececec;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-top: 2px solid rgba(255, 68, 0, 0.9);
+      border-radius: 2px;
+      padding: 10px 16px 14px;
+      font-size: 1rem;
+      line-height: 1.7;
+      font-family: sans-serif;
+      box-shadow:
+        0 10px 40px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      min-height: 3.2em;
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        100% calc(100% - 10px),
+        calc(100% - 10px) 100%,
+        0 100%
+      );
+    }
+    #aniki-speech::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        105deg,
+        rgba(255, 68, 0, 0.08) 0%,
+        transparent 38%,
+        transparent 100%
+      );
+      pointer-events: none;
+    }
+    #aniki-speech-name {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      color: #ff6622;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      text-shadow: 0 0 12px rgba(255, 68, 0, 0.35);
+    }
+    #aniki-speech-name::before {
+      content: '▶';
+      font-size: 0.55rem;
+      color: #ff4400;
+    }
+    #aniki-speech-text {
+      position: relative;
+      display: block;
+      white-space: pre-wrap;
+      word-break: break-word;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+    #aniki-speech-tail {
+      display: none;
+    }
+    #aniki-speech-wrap.speaking #aniki-speech {
+      animation: commandPulse 0.7s ease-in-out infinite;
+    }
+    @keyframes commandPulse {
+      0%, 100% {
+        border-top-color: rgba(255, 68, 0, 0.9);
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      }
+      50% {
+        border-top-color: rgba(255, 140, 60, 1);
+        box-shadow: 0 10px 48px rgba(255, 68, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      }
+    }
+    .typing-dots {
+      display: inline-flex;
+      gap: 5px;
+      align-items: center;
+      height: 1.4em;
+    }
+    .typing-dots span {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ff4400;
+      animation: typingBounce 1s ease-in-out infinite;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.15s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes typingBounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+      30% { transform: translateY(-6px); opacity: 1; }
+    }
+
+    /* ユーザーの返答 */
+    #user-reply {
+      align-self: flex-end;
+      max-width: 85%;
+      margin-bottom: 8px;
+      padding: 8px 12px;
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.14) 0%,
+        rgba(255, 255, 255, 0.06) 100%
+      );
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 2px;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      font-family: sans-serif;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    #user-reply.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    #user-reply:empty {
+      display: none;
+    }
+
+    #voice-input-row {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 8px;
+    }
+    #voice-status {
+      color: rgba(255, 255, 255, 0.9);
+      font-size: 0.9rem;
+      font-family: sans-serif;
+      text-align: center;
+      min-height: 1.4em;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+    }
+    #voice-mic {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 3px solid #fff;
+      background: #ff4400;
+      color: #fff;
+      font-size: 1.75rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px rgba(255, 68, 0, 0.45);
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+    #voice-mic:hover:not(:disabled) {
+      transform: scale(1.05);
+    }
+    #voice-mic:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+    #voice-mic.listening {
+      background: #e62e00;
+      animation: micPulse 1.2s ease-in-out infinite;
+    }
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 68, 0, 0.55); }
+      50%      { box-shadow: 0 0 0 14px rgba(255, 68, 0, 0); }
+    }
+
+    /* ===== 召喚ボタン ===== */
+    #summon-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      pointer-events: none;
+    }
+    #summon-overlay.hidden {
+      display: none;
+    }
+    #summon-keyword {
+      color: rgba(255, 255, 255, 0.55);
+      font-size: 0.95rem;
+      font-family: sans-serif;
+      letter-spacing: 0.15em;
+      text-shadow: 0 0 20px rgba(255, 68, 0, 0.4);
+    }
+    #summon-btn {
+      pointer-events: auto;
+      padding: 0;
+      width: 180px;
+      height: 180px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 100, 30, 0.7);
+      background: radial-gradient(
+        circle at 40% 38%,
+        rgba(255, 80, 10, 0.22) 0%,
+        rgba(0, 0, 0, 0.7) 70%
+      );
+      color: #fff;
+      font-family: sans-serif;
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow:
+        0 0 40px rgba(255, 68, 0, 0.25),
+        0 0 80px rgba(255, 30, 0, 0.1),
+        inset 0 0 30px rgba(255, 68, 0, 0.08);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+      animation: summonPulse 2.8s ease-in-out infinite;
+    }
+    #summon-btn:hover {
+      transform: scale(1.06);
+      box-shadow:
+        0 0 60px rgba(255, 68, 0, 0.45),
+        0 0 100px rgba(255, 30, 0, 0.2),
+        inset 0 0 40px rgba(255, 68, 0, 0.14);
+    }
+    #summon-btn:active {
+      transform: scale(0.97);
+    }
+    #summon-btn-icon {
+      font-size: 2.4rem;
+      line-height: 1;
+      filter: drop-shadow(0 0 8px rgba(255, 68, 0, 0.6));
+    }
+    @keyframes summonPulse {
+      0%, 100% {
+        box-shadow:
+          0 0 40px rgba(255, 68, 0, 0.25),
+          0 0 80px rgba(255, 30, 0, 0.1),
+          inset 0 0 30px rgba(255, 68, 0, 0.08);
+      }
+      50% {
+        box-shadow:
+          0 0 60px rgba(255, 68, 0, 0.42),
+          0 0 110px rgba(255, 30, 0, 0.18),
+          inset 0 0 45px rgba(255, 68, 0, 0.13);
+      }
+    }
+
+    /* ===== 手のランドマーク ===== */
+    #hand-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* ===== チャット → AR 遷移ホワイトアウト ===== */
+    #white-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 2.0s ease-out;
+    }
+    #white-flash.active {
+      opacity: 1;
+      transition: opacity 1.8s ease-in;
+    }
+  </style>
+</head>
+<body>
+  <!-- ローディング画面 -->
+  <div id="loading-screen">
+    <div id="loading-spinner"></div>
+    <div id="loading-text">アニキ準備中...</div>
+  </div>
+
+  <!-- カメラ映像（Phase 2 で表示） -->
+  <video id="webcam" autoplay playsinline muted style="display:none"></video>
+
+  <!-- Three.js ARキャンバス -->
+  <canvas id="ar-canvas"></canvas>
+
+  <!-- 漫画エフェクトキャンバス（Phase 2 で使用） -->
+  <canvas id="effect-canvas"></canvas>
+
+  <!-- 手のランドマーク描画キャンバス（Phase 2 で使用） -->
+  <canvas id="hand-canvas" style="display:none"></canvas>
+
+  <!-- チャット → AR 遷移フラッシュ -->
+  <div id="white-flash" aria-hidden="true"></div>
+
+  <!-- 喝メーター UI（Phase 2 で表示） -->
+  <div id="katsu-meter" style="display:none">
+    <div id="katsu-meter-header">
+      <span id="katsu-meter-label">喝 METER</span>
+    </div>
+    <div id="katsu-meter-row">
+      <div id="katsu-meter-bar">
+        <div id="katsu-meter-fill"></div>
+      </div>
+      <span id="katsu-meter-pct">0%</span>
+    </div>
+  </div>
+
+  <!-- 召喚ボタン -->
+  <div id="summon-overlay">
+    <button id="summon-btn" type="button">
+      <span id="summon-btn-icon">👊</span>
+      <span>アニキを呼ぶ</span>
+    </button>
+  </div>
+
+  <!-- Phase 1: チャットUI（召喚完了まで非表示） -->
+  <div id="chat-overlay" class="hidden-init">
+    <div id="user-reply"></div>
+    <div id="aniki-speech-wrap" aria-live="polite">
+      <div id="aniki-speech">
+        <span id="aniki-speech-name">Aniki</span>
+        <span id="aniki-speech-text"></span>
+      </div>
+    </div>
+    <div id="voice-input-row">
+      <p id="voice-status"></p>
+      <button id="voice-mic" type="button" aria-label="音声で話す">🎤</button>
+    </div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

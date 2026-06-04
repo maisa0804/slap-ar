@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Slap AR — ストレス入力</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="input-page">
+  <div id="input-container">
+    <h1>今のストレスは？</h1>
+    <p>キーワードを入力してください</p>
+    <form id="input-form">
+      <input
+        type="text"
+        id="keyword-input"
+        placeholder="例：理不尽な上司、締め切り、満員電車"
+        maxlength="20"
+        required
+      />
+      <button type="submit">アニキを呼ぶ</button>
+    </form>
+  </div>
+  <script type="module" src="input.js"></script>
+</body>
+</html>
