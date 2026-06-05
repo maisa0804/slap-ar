@@ -364,6 +364,35 @@
       }
     }
 
+    /* ===== ARヒントテキスト ===== */
+    #ar-hint {
+      position: fixed;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      padding: 14px 24px;
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 68, 0, 0.5);
+      border-radius: 4px;
+      color: #fff;
+      font-family: sans-serif;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-align: center;
+      white-space: nowrap;
+      text-shadow: 0 0 12px rgba(255, 68, 0, 0.6);
+      opacity: 0;
+      transition: opacity 0.8s ease;
+      pointer-events: none;
+    }
+    #ar-hint.visible {
+      opacity: 1;
+    }
+
     /* ===== 手のランドマーク ===== */
     #hand-canvas {
       position: fixed;
@@ -411,6 +440,9 @@
 
   <!-- チャット → AR 遷移フラッシュ -->
   <div id="white-flash" aria-hidden="true"></div>
+
+  <!-- ARヒントテキスト -->
+  <div id="ar-hint" style="display:none"></div>
 
   <!-- 喝メーター UI（Phase 2 で表示） -->
   <div id="katsu-meter" style="display:none">

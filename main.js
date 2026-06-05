@@ -41,8 +41,8 @@ scene.fog = new THREE.FogExp2(0x06040c, FOG_DENSE)
 
 const CHAT_CAMERA        = { x: 0, y: 1.05, z: 1.1, lookY: 1.28, fov: 46 }
 const CHAT_CAMERA_SALUTE = { x: 0, y: 1.5,  z: 1.1, lookY: 1.55, fov: 46 }
-const AR_CAMERA          = { x: 0, y: 1.15, z: 1.6, lookY: 1.35, fov: 36 }
-const HIT_CAMERA         = { x: 0, y: 1.2,  z: 1.0, lookY: 1.42, fov: 28 }
+const AR_CAMERA          = { x: 0, y: 1.2,  z: 0.85, lookY: 1.35, fov: 28 }
+const HIT_CAMERA         = { x: 0, y: 1.25, z: 0.25, lookY: 1.4,  fov: 12 }
 const CLOSEUP_CAMERA     = { x: 0, y: 1.48, z: 0.52, lookY: 1.55, fov: 20 }
 
 const AR_TRANSITION_FALLBACK = 'そのモヤモヤ、全部俺にぶつけろ！！'
@@ -390,12 +390,14 @@ let isSpeaking = false
 // ヒット時ズーム（0=通常AR, 1=ドアップ）
 let hitZoomT = 0
 const HIT_ZOOM_IN_SPEED  = 18  // ズームインの速さ（大きいほど速い）
-const HIT_ZOOM_OUT_SPEED = 3   // ズームアウトの速さ
+const HIT_ZOOM_OUT_SPEED = 0.9 // ズームアウトの速さ
 let hitZoomActive = false
+let hitShakeT = 0  // ヒットシェイク残り時間（秒）
 
 function triggerHitZoom() {
   hitZoomT = 1.0
   hitZoomActive = true
+  hitShakeT = 0.35  // シェイク持続時間（秒）
 }
 
 function lerpCameraHit(t) {
@@ -529,6 +531,15 @@ function animate() {
       hitZoomT = Math.max(0, hitZoomT - delta * HIT_ZOOM_OUT_SPEED)
       lerpCameraHit(hitZoomT)
       if (hitZoomT <= 0) hitZoomActive = false
+    }
+
+    // ヒットシェイク
+    if (hitShakeT > 0) {
+      hitShakeT = Math.max(0, hitShakeT - delta)
+      const shakeStrength = (hitShakeT / 0.35) * 0.018
+      const freq = 55
+      camera.position.x += Math.sin(t * freq * 1.7) * shakeStrength
+      camera.position.y += Math.sin(t * freq * 1.2) * shakeStrength * 0.6
     }
 
     if (hitCount > 0) updateScreenFilter(hitCount / MAX_HITS)
@@ -1104,6 +1115,25 @@ document.getElementById('summon-btn')?.addEventListener('click', async () => {
 })
 
 // ===== Phase 2: ARゲーム =====
+
+async function getPreferredCamera() {
+  // デバイス一覧取得のためにまず仮のストリームで権限を得る
+  await navigator.mediaDevices.getUserMedia({ video: true }).then(s => s.getTracks().forEach(t => t.stop())).catch(() => {})
+  const devices = await navigator.mediaDevices.enumerateDevices()
+  const videoDevices = devices.filter(d => d.kind === 'videoinput')
+
+  // 内蔵カメラ以外（外付けUSB等）を優先
+  const external = videoDevices.find(d => !/facetime|built-in|内蔵|macbook/i.test(d.label))
+  const deviceId = external ? external.deviceId : videoDevices[0]?.deviceId
+
+  console.log('[Camera] 利用可能:', videoDevices.map(d => d.label))
+  console.log('[Camera] 選択:', external ? external.label : videoDevices[0]?.label)
+
+  return navigator.mediaDevices.getUserMedia({
+    video: deviceId ? { deviceId: { exact: deviceId }, width: 1280, height: 720 } : { facingMode: 'user' },
+  })
+}
+
 const video = document.getElementById('webcam')
 let handLandmarker = null
 let prevWristX     = null
@@ -1353,7 +1383,7 @@ async function startARPhase() {
 
   // カメラは手の検出専用（映像は非表示）
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+    const stream = await getPreferredCamera()
     video.srcObject = stream
   } catch (err) {
     console.error('カメラ取得失敗:', err)
@@ -1361,6 +1391,26 @@ async function startARPhase() {
 
   await initMediaPipe()
   await hideWhiteFlash()
+  showARHint()
+}
+
+function showARHint() {
+  const el = document.getElementById('ar-hint')
+  if (!el) return
+  el.textContent = '👊 カメラに向かってビンタ・パンチで想いをぶつけろ！'
+  el.style.display = 'block'
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => { el.classList.add('visible') })
+  })
+  // 5秒後にフェードアウト
+  setTimeout(() => hideARHint(), 5000)
+}
+
+function hideARHint() {
+  const el = document.getElementById('ar-hint')
+  if (!el) return
+  el.classList.remove('visible')
+  el.addEventListener('transitionend', () => { el.style.display = 'none' }, { once: true })
 }
 
 async function initMediaPipe() {
@@ -1436,6 +1486,7 @@ function detectSlap() {
 
 function onSlap(direction) {
   if (currentPhase !== 'ar') return
+  if (hitCount === 0) hideARHint()
   hitCount++
   const progress = hitCount / MAX_HITS
   const target = anikiModel ?? placeholder
@@ -1444,8 +1495,7 @@ function onSlap(direction) {
   spawnSweat(headBone ?? target, direction, 0.5 + progress * 0.5, camera)
   updateKatsuMeter(progress)
   updateScreenFilter(progress)
-  lerpCameraHit(1.0)
-  triggerHitZoom()
+  hitShakeT = 0.35
 
   if (!playHitAnimation(direction, progress)) {
     const tiltTarget = headBone ?? target
